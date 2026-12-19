@@ -300,7 +300,30 @@ function seedIfEmpty(db: DatabaseSync) {
       ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'approved', ?)
     `);
 
-    const demoTrees = [
+    const demoTrees: Array<{
+      id: string;
+      shareToken: string;
+      name: string;
+      theme: string;
+      background: string;
+      personalMessage: string;
+      memories: Array<{
+        memoryType: string;
+        displayName: string;
+        message: string;
+        imageUrl: string | null;
+        decorationType:
+          | "ornament"
+          | "light"
+          | "star"
+          | "bell"
+          | "snowflake"
+          | "gift"
+          | "ribbon";
+        color: string;
+        isAnonymous?: boolean;
+      }>;
+    }> = [
       {
         id: crypto.randomUUID(),
         shareToken: "demo-family-hearth",
