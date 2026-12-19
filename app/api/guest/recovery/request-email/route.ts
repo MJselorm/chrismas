@@ -32,14 +32,14 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb();
-  const matchedGuest = db
+  const matchedGuest = await db
     .prepare(`
       SELECT id FROM guest_profiles
       WHERE lower(email) = ?
       ORDER BY last_seen_at DESC
       LIMIT 1
     `)
-    .get(email) as { id: string } | undefined;
+    .get<{ id: string }>(email);
 
   // Always return the exact same message so attackers cannot enumerate emails.
   if (matchedGuest) {
@@ -48,11 +48,11 @@ export async function POST(req: NextRequest) {
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 1000 * 60 * 60); // 1 hour
 
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO guest_recovery_tokens (
         id, guest_id, token_hash, purpose, label, expires_at, created_at
       ) VALUES (?, ?, ?, 'email_recovery', ?, ?, ?)
-    `).run(
+    `    ).run(
       crypto.randomUUID(),
       matchedGuest.id,
       tokenHash,

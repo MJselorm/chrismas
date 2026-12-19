@@ -5,8 +5,8 @@ import { attachSessionCookie, getOrCreateGuest } from "@/lib/security";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
-  const dashboard = buildDashboardData(guest);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
+  const dashboard = await buildDashboardData(guest);
 
   const res = NextResponse.json(dashboard);
   if (isNewSession && newSessionToken) {

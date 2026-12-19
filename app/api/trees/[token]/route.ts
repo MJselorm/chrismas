@@ -30,10 +30,10 @@ export async function GET(
     return NextResponse.json({ error: "Tree not found." }, { status: 404 });
   }
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare(`
       SELECT t.*,
         (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'approved') as memory_count,
@@ -41,7 +41,7 @@ export async function GET(
       FROM memory_trees t
       WHERE t.share_token = ?
     `)
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
@@ -63,21 +63,21 @@ export async function GET(
   }
 
   const memoryRows = isOwner
-    ? (db
+    ? (await db
         .prepare(`
           SELECT * FROM tree_memories
           WHERE tree_id = ? AND approval_status != 'rejected'
           ORDER BY created_at ASC
         `)
-        .all(treeRow.id) as TreeMemoryRow[])
-    : (db
+        .all<TreeMemoryRow>(treeRow.id))
+    : (await db
         .prepare(`
           SELECT * FROM tree_memories
           WHERE tree_id = ?
             AND (approval_status = 'approved' OR (approval_status = 'pending' AND contributor_guest_id = ?))
           ORDER BY created_at ASC
         `)
-        .all(treeRow.id, guest.id) as TreeMemoryRow[]);
+        .all<TreeMemoryRow>(treeRow.id, guest.id));
 
   const res = NextResponse.json({
     tree: mapTreeRow(treeRow, guest.id),
@@ -98,7 +98,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  const guest = getOptionalGuest(req);
+  const guest = await getOptionalGuest(req);
   if (!guest) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -106,9 +106,9 @@ export async function PATCH(
   const { token } = await context.params;
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare("SELECT * FROM memory_trees WHERE share_token = ?")
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
@@ -149,14 +149,14 @@ export async function PATCH(
   const allowContributions =
     body.allowContributions !== undefined
       ? body.allowContributions
-        ? 1
-        : 0
+        ? true
+        : false
       : treeRow.allow_contributions;
   const requireApproval =
     body.requireApproval !== undefined
       ? body.requireApproval
-        ? 1
-        : 0
+        ? true
+        : false
       : treeRow.require_approval;
 
   if (!name || name.length < 2) {
@@ -167,7 +167,7 @@ export async function PATCH(
   }
 
   const now = new Date().toISOString();
-  db.prepare(`
+  await db.prepare(`
     UPDATE memory_trees
     SET name = ?, personal_message = ?, theme = ?, background = ?,
         privacy = ?, allow_contributions = ?, require_approval = ?, updated_at = ?
@@ -184,7 +184,7 @@ export async function PATCH(
     treeRow.id,
   );
 
-  const updated = db
+  const updated = await db
     .prepare(`
       SELECT t.*,
         (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'approved') as memory_count,
@@ -192,7 +192,11 @@ export async function PATCH(
       FROM memory_trees t
       WHERE t.id = ?
     `)
-    .get(treeRow.id) as TreeRow;
+    .get<TreeRow>(treeRow.id);
+
+  if (!updated) {
+    throw new Error("Could not read the updated memory tree.");
+  }
 
   return NextResponse.json({ tree: mapTreeRow(updated, guest.id) });
 }
@@ -205,7 +209,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  const guest = getOptionalGuest(req);
+  const guest = await getOptionalGuest(req);
   if (!guest) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -213,9 +217,9 @@ export async function DELETE(
   const { token } = await context.params;
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare("SELECT * FROM memory_trees WHERE share_token = ?")
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
@@ -228,6 +232,6 @@ export async function DELETE(
     );
   }
 
-  db.prepare("DELETE FROM memory_trees WHERE id = ?").run(treeRow.id);
+  await db.prepare("DELETE FROM memory_trees WHERE id = ?").run(treeRow.id);
   return NextResponse.json({ ok: true });
 }

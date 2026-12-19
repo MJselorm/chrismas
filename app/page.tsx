@@ -1007,8 +1007,9 @@ function WishBridgeContent() {
             <label className="upload-field">
               Add a photo{" "}
               <span>
-                Optional — a photo of the wish, not personal documents or
-                private details.
+                Optional. Uploaded photos have public links; only share images
+                you have permission to publish, never private documents or
+                sensitive recipient photos.
               </span>
               <input name="photo" type="file" accept="image/*" />
             </label>

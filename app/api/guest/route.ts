@@ -12,7 +12,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const res = NextResponse.json({
     guest: toPublicGuestDTO(guest),
     isNewVisitor: isNewSession,
@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const displayName = sanitizeText(body.displayName, 60);
   const rawEmail = sanitizeText(body.email, 200).toLowerCase();
   const rawPhone = sanitizeText(body.phone, 40);
@@ -57,7 +57,7 @@ export async function PATCH(req: NextRequest) {
 
   const db = getDb();
   const now = new Date().toISOString();
-  db.prepare(`
+  await db.prepare(`
     UPDATE guest_profiles
     SET display_name = ?, email = ?, phone = ?, last_seen_at = ?
     WHERE id = ?

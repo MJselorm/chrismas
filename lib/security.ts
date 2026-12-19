@@ -67,17 +67,17 @@ export function attachSessionCookie(
   });
 }
 
-export function createSessionForGuest(
+export async function createSessionForGuest(
   guestId: string,
   req: NextRequest,
-): { rawToken: string; expiresAt: string } {
+): Promise<{ rawToken: string; expiresAt: string }> {
   const db = getDb();
   const rawToken = generateOpaqueToken(32);
   const tokenHash = hashSecret(rawToken);
   const now = new Date();
   const expires = new Date(now.getTime() + SESSION_MAX_AGE_SECONDS * 1000);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO guest_sessions (
       id, guest_id, token_hash, user_agent_label, expires_at, created_at, last_used_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -94,7 +94,7 @@ export function createSessionForGuest(
   return { rawToken, expiresAt: expires.toISOString() };
 }
 
-export function getOptionalGuest(req: NextRequest): GuestRow | null {
+export async function getOptionalGuest(req: NextRequest): Promise<GuestRow | null> {
   const rawToken = req.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken || rawToken.length < 20 || rawToken.length > 128) {
     return null;
@@ -104,7 +104,7 @@ export function getOptionalGuest(req: NextRequest): GuestRow | null {
   const tokenHash = hashSecret(rawToken);
   const now = new Date().toISOString();
 
-  const row = db
+  const row = await db
     .prepare(`
       SELECT g.id, g.display_name, g.email, g.phone, g.visit_count, g.created_at, g.last_seen_at,
              s.id as session_id, s.expires_at
@@ -112,7 +112,7 @@ export function getOptionalGuest(req: NextRequest): GuestRow | null {
       JOIN guest_profiles g ON g.id = s.guest_id
       WHERE s.token_hash = ? AND s.expires_at > ?
     `)
-    .get(tokenHash, now) as (GuestRow & { session_id: string; expires_at: string }) | undefined;
+    .get<GuestRow & { session_id: string; expires_at: string }>(tokenHash, now);
 
   if (!row) {
     return null;
@@ -125,7 +125,7 @@ export function getOptionalGuest(req: NextRequest): GuestRow | null {
     Number.isFinite(lastSeenMs) && nowMs - lastSeenMs > RETURN_VISIT_THRESHOLD_MS;
 
   if (shouldIncrementVisit) {
-    db.prepare(`
+    await db.prepare(`
       UPDATE guest_profiles
       SET visit_count = visit_count + 1, last_seen_at = ?
       WHERE id = ?
@@ -133,13 +133,13 @@ export function getOptionalGuest(req: NextRequest): GuestRow | null {
     row.visit_count += 1;
     row.last_seen_at = now;
   } else {
-    db.prepare("UPDATE guest_profiles SET last_seen_at = ? WHERE id = ?").run(
+    await db.prepare("UPDATE guest_profiles SET last_seen_at = ? WHERE id = ?").run(
       now,
       row.id,
     );
   }
 
-  db.prepare("UPDATE guest_sessions SET last_used_at = ? WHERE id = ?").run(
+  await db.prepare("UPDATE guest_sessions SET last_used_at = ? WHERE id = ?").run(
     now,
     row.session_id,
   );
@@ -155,8 +155,8 @@ export function getOptionalGuest(req: NextRequest): GuestRow | null {
   };
 }
 
-export function getOrCreateGuest(req: NextRequest): ResolvedGuest {
-  const existing = getOptionalGuest(req);
+export async function getOrCreateGuest(req: NextRequest): Promise<ResolvedGuest> {
+  const existing = await getOptionalGuest(req);
   if (existing) {
     return { guest: existing, isNewSession: false };
   }
@@ -165,12 +165,12 @@ export function getOrCreateGuest(req: NextRequest): ResolvedGuest {
   const now = new Date().toISOString();
   const guestId = crypto.randomUUID();
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO guest_profiles (id, display_name, email, phone, visit_count, created_at, last_seen_at)
     VALUES (?, '', NULL, NULL, 1, ?, ?)
   `).run(guestId, now, now);
 
-  const session = createSessionForGuest(guestId, req);
+  const session = await createSessionForGuest(guestId, req);
 
   return {
     guest: {
@@ -221,9 +221,6 @@ export function verifySameOrigin(req: NextRequest): boolean {
 
 export function isValidImageUrl(url: string | null | undefined): boolean {
   if (!url) return false;
-  if (url.startsWith("/api/uploads/")) {
-    return /^\/api\/uploads\/[a-zA-Z0-9_-]+\.(png|jpg|jpeg|webp|gif)$/.test(url);
-  }
   try {
     const parsed = new URL(url);
     return parsed.protocol === "https:" || parsed.protocol === "http:";

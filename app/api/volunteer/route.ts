@@ -28,12 +28,12 @@ export async function POST(req: NextRequest) {
     "Helping pack wishes and spread local Christmas cheer.";
   const hours = Math.min(40, Math.max(0.5, Number(body.hours) || 2));
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO volunteer_activities (id, guest_id, title, description, hours, status, created_at)
     VALUES (?, ?, ?, ?, ?, 'Pledged', ?)
   `).run(id, guest.id, title, description, hours, now);

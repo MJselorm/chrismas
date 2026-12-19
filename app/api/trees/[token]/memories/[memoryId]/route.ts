@@ -17,7 +17,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  const guest = getOptionalGuest(req);
+  const guest = await getOptionalGuest(req);
   if (!guest) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -25,9 +25,9 @@ export async function PATCH(
   const { token, memoryId } = await context.params;
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare("SELECT * FROM memory_trees WHERE share_token = ?")
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
@@ -40,9 +40,9 @@ export async function PATCH(
     );
   }
 
-  const memoryRow = db
+  const memoryRow = await db
     .prepare("SELECT * FROM tree_memories WHERE id = ? AND tree_id = ?")
-    .get(memoryId, treeRow.id) as TreeMemoryRow | undefined;
+    .get<TreeMemoryRow>(memoryId, treeRow.id);
 
   if (!memoryRow) {
     return NextResponse.json({ error: "Memory not found." }, { status: 404 });
@@ -60,18 +60,22 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid approval status." }, { status: 400 });
   }
 
-  db.prepare("UPDATE tree_memories SET approval_status = ? WHERE id = ?").run(
+  await db.prepare("UPDATE tree_memories SET approval_status = ? WHERE id = ?").run(
     status,
     memoryId,
   );
-  db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
+  await db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
     new Date().toISOString(),
     treeRow.id,
   );
 
-  const updated = db
+  const updated = await db
     .prepare("SELECT * FROM tree_memories WHERE id = ?")
-    .get(memoryId) as TreeMemoryRow;
+    .get<TreeMemoryRow>(memoryId);
+
+  if (!updated) {
+    throw new Error("Could not read the moderated memory.");
+  }
 
   return NextResponse.json({ memory: mapMemoryRow(updated, guest.id) });
 }
@@ -84,7 +88,7 @@ export async function DELETE(
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  const guest = getOptionalGuest(req);
+  const guest = await getOptionalGuest(req);
   if (!guest) {
     return NextResponse.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -92,17 +96,17 @@ export async function DELETE(
   const { token, memoryId } = await context.params;
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare("SELECT * FROM memory_trees WHERE share_token = ?")
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
   }
 
-  const memoryRow = db
+  const memoryRow = await db
     .prepare("SELECT * FROM tree_memories WHERE id = ? AND tree_id = ?")
-    .get(memoryId, treeRow.id) as TreeMemoryRow | undefined;
+    .get<TreeMemoryRow>(memoryId, treeRow.id);
 
   if (!memoryRow) {
     return NextResponse.json({ error: "Memory not found." }, { status: 404 });
@@ -122,8 +126,8 @@ export async function DELETE(
     );
   }
 
-  db.prepare("DELETE FROM tree_memories WHERE id = ?").run(memoryId);
-  db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
+  await db.prepare("DELETE FROM tree_memories WHERE id = ?").run(memoryId);
+  await db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
     new Date().toISOString(),
     treeRow.id,
   );

@@ -20,7 +20,7 @@ export type WishRow = {
   id: number;
   owner_guest_id: string | null;
   name: string;
-  is_anonymous: number;
+  is_anonymous: boolean;
   title: string;
   description: string;
   category: string;
@@ -42,9 +42,9 @@ export type TreeRow = {
   personal_message: string;
   share_token: string;
   privacy: string;
-  allow_contributions: number;
-  require_approval: number;
-  is_demo: number;
+  allow_contributions: boolean;
+  require_approval: boolean;
+  is_demo: boolean;
   created_at: string;
   updated_at: string;
   memory_count?: number;
@@ -63,7 +63,7 @@ export type TreeMemoryRow = {
   decoration_color: string;
   pos_x: number;
   pos_y: number;
-  is_anonymous: number;
+  is_anonymous: boolean;
   approval_status: string;
   created_at: string;
 };
@@ -145,33 +145,35 @@ export function mapMemoryRow(
   };
 }
 
-export function getSavedWishIdSet(guestId: string | null): Set<number> {
+export async function getSavedWishIdSet(guestId: string | null): Promise<Set<number>> {
   if (!guestId) return new Set();
   const db = getDb();
-  const rows = db
+  const rows = await db
     .prepare("SELECT wish_id FROM saved_wishes WHERE guest_id = ?")
-    .all(guestId) as Array<{ wish_id: number }>;
+    .all<{ wish_id: number }>(guestId);
   return new Set(rows.map((r) => r.wish_id));
 }
 
-export function listRecoverySummaries(guestId: string): RecoveryLinkSummary[] {
+export async function listRecoverySummaries(
+  guestId: string,
+): Promise<RecoveryLinkSummary[]> {
   const db = getDb();
   const now = new Date().toISOString();
-  const rows = db
+  const rows = await db
     .prepare(`
       SELECT id, purpose, label, expires_at, created_at, used_at
       FROM guest_recovery_tokens
       WHERE guest_id = ? AND revoked_at IS NULL AND expires_at > ?
       ORDER BY created_at DESC
     `)
-    .all(guestId, now) as Array<{
+    .all<{
     id: string;
     purpose: "access_link" | "email_recovery";
     label: string;
     expires_at: string;
     created_at: string;
     used_at: string | null;
-  }>;
+  }>(guestId, now);
 
   return rows.map((r) => ({
     id: r.id,
@@ -183,12 +185,12 @@ export function listRecoverySummaries(guestId: string): RecoveryLinkSummary[] {
   }));
 }
 
-export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
+export async function buildDashboardData(guest: GuestRow): Promise<DashboardDataDTO> {
   const db = getDb();
-  const savedSet = getSavedWishIdSet(guest.id);
+  const savedSet = await getSavedWishIdSet(guest.id);
 
   // My Memory Trees
-  const myTreeRows = db
+  const myTreeRows = await db
     .prepare(`
       SELECT t.*,
         (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'approved') as memory_count,
@@ -197,12 +199,12 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
       WHERE t.owner_guest_id = ?
       ORDER BY t.updated_at DESC
     `)
-    .all(guest.id) as TreeRow[];
+    .all<TreeRow>(guest.id);
 
   const myTrees = myTreeRows.map((row) => mapTreeRow(row, guest.id));
 
   // Memories I received (on trees I own)
-  const receivedRows = db
+  const receivedRows = await db
     .prepare(`
       SELECT m.*, t.name as tree_name, t.share_token as tree_share_token
       FROM tree_memories m
@@ -213,9 +215,9 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
         m.created_at DESC
       LIMIT 40
     `)
-    .all(guest.id) as Array<
-    TreeMemoryRow & { tree_name: string; tree_share_token: string }
-  >;
+    .all<TreeMemoryRow & { tree_name: string; tree_share_token: string }>(
+      guest.id,
+    );
 
   const memoriesReceived = receivedRows.map((r) => ({
     ...mapMemoryRow(r, guest.id),
@@ -224,7 +226,7 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
   }));
 
   // Memories I contributed
-  const contributedRows = db
+  const contributedRows = await db
     .prepare(`
       SELECT m.*, t.name as tree_name, t.share_token as tree_share_token
       FROM tree_memories m
@@ -233,9 +235,9 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
       ORDER BY m.created_at DESC
       LIMIT 40
     `)
-    .all(guest.id) as Array<
-    TreeMemoryRow & { tree_name: string; tree_share_token: string }
-  >;
+    .all<TreeMemoryRow & { tree_name: string; tree_share_token: string }>(
+      guest.id,
+    );
 
   const memoriesContributed = contributedRows.map((r) => ({
     ...mapMemoryRow(r, guest.id),
@@ -244,20 +246,20 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
   }));
 
   // Wishes submitted by guest
-  const submittedWishRows = db
+  const submittedWishRows = await db
     .prepare(`
       SELECT * FROM wishes
       WHERE owner_guest_id = ?
       ORDER BY created_at DESC
     `)
-    .all(guest.id) as WishRow[];
+    .all<WishRow>(guest.id);
 
   const wishesSubmitted = submittedWishRows.map((r) =>
     mapWishRow(r, guest.id, savedSet),
   );
 
   // Contributions made by guest
-  const contributionRows = db
+  const contributionRows = await db
     .prepare(`
       SELECT c.id, c.wish_id, c.amount, c.created_at,
              w.title as wish_title, w.name as wish_name, w.location as wish_location, w.status as wish_status, w.is_anonymous as wish_is_anon
@@ -266,7 +268,7 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
       WHERE c.contributor_guest_id = ?
       ORDER BY c.created_at DESC
     `)
-    .all(guest.id) as Array<{
+    .all<{
     id: string;
     wish_id: number;
     amount: number;
@@ -276,7 +278,7 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
     wish_location: string;
     wish_status: string;
     wish_is_anon: number;
-  }>;
+  }>(guest.id);
 
   const wishContributions = contributionRows.map((c) => ({
     id: c.id,
@@ -290,7 +292,7 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
   }));
 
   // Saved wishes
-  const savedWishRows = db
+  const savedWishRows = await db
     .prepare(`
       SELECT w.*
       FROM saved_wishes sw
@@ -298,26 +300,26 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
       WHERE sw.guest_id = ?
       ORDER BY sw.created_at DESC
     `)
-    .all(guest.id) as WishRow[];
+    .all<WishRow>(guest.id);
 
   const savedWishes = savedWishRows.map((r) => mapWishRow(r, guest.id, savedSet));
 
   // Volunteer activities
-  const volunteerRows = db
+  const volunteerRows = await db
     .prepare(`
       SELECT id, title, description, hours, status, created_at
       FROM volunteer_activities
       WHERE guest_id = ?
       ORDER BY created_at DESC
     `)
-    .all(guest.id) as Array<{
+    .all<{
     id: string;
     title: string;
     description: string;
     hours: number;
     status: string;
     created_at: string;
-  }>;
+  }>(guest.id);
 
   const volunteerActivities = volunteerRows.map((v) => ({
     id: v.id,
@@ -332,14 +334,17 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
   const amountContributed = contributionRows.reduce((sum, c) => sum + c.amount, 0);
   const volunteerHours = volunteerRows.reduce((sum, v) => sum + Number(v.hours), 0);
   const pendingApprovals = myTrees.reduce((sum, t) => sum + t.pendingCount, 0);
-  const totalReceivedRow = db
+  const totalReceivedRow = await db
     .prepare(`
       SELECT COUNT(*) as count
       FROM tree_memories m
       JOIN memory_trees t ON t.id = m.tree_id
       WHERE t.owner_guest_id = ? AND m.approval_status != 'rejected'
     `)
-    .get(guest.id) as { count: number };
+    .get<{ count: string }>(guest.id);
+  if (!totalReceivedRow) {
+    throw new Error("Could not count received memories for dashboard.");
+  }
 
   return {
     guest: toPublicGuestDTO(guest),
@@ -349,7 +354,7 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
       wishesSubmitted: wishesSubmitted.length,
       volunteerHours,
       treesCreated: myTrees.length,
-      memoriesReceived: totalReceivedRow.count,
+      memoriesReceived: Number(totalReceivedRow.count),
       memoriesContributed: memoriesContributed.length,
       pendingApprovals,
     },
@@ -360,6 +365,6 @@ export function buildDashboardData(guest: GuestRow): DashboardDataDTO {
     wishContributions,
     savedWishes,
     volunteerActivities,
-    recoveryLinks: listRecoverySummaries(guest.id),
+    recoveryLinks: await listRecoverySummaries(guest.id),
   };
 }

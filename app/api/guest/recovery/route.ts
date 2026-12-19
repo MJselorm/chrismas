@@ -15,9 +15,9 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const res = NextResponse.json({
-    recoveryLinks: listRecoverySummaries(guest.id),
+    recoveryLinks: await listRecoverySummaries(guest.id),
   });
   if (isNewSession && newSessionToken) {
     attachSessionCookie(req, res, newSessionToken);
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     body = {};
   }
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const label = sanitizeText(body.label, 80) || "Saved private access link";
 
   const rawToken = generateOpaqueToken(32);
@@ -47,7 +47,7 @@ export async function POST(req: NextRequest) {
   const id = crypto.randomUUID();
 
   const db = getDb();
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO guest_recovery_tokens (
       id, guest_id, token_hash, purpose, label, expires_at, created_at
     ) VALUES (?, ?, ?, 'access_link', ?, ?, ?)
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
         createdAt: now.toISOString(),
         usedAt: null,
       },
-      recoveryLinks: listRecoverySummaries(guest.id),
+      recoveryLinks: await listRecoverySummaries(guest.id),
     },
     { status: 201 },
   );
@@ -82,7 +82,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
 
-  const guest = getOptionalGuest(req);
+  const guest = await getOptionalGuest(req);
   if (!guest) {
     return NextResponse.json({ error: "No active session." }, { status: 401 });
   }
@@ -94,7 +94,7 @@ export async function DELETE(req: NextRequest) {
 
   const db = getDb();
   const now = new Date().toISOString();
-  const result = db
+  const result = await db
     .prepare(`
       UPDATE guest_recovery_tokens
       SET revoked_at = ?
@@ -108,6 +108,6 @@ export async function DELETE(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
-    recoveryLinks: listRecoverySummaries(guest.id),
+    recoveryLinks: await listRecoverySummaries(guest.id),
   });
 }

@@ -36,12 +36,12 @@ export async function POST(
   }
 
   const { token } = await context.params;
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
 
-  const treeRow = db
+  const treeRow = await db
     .prepare("SELECT * FROM memory_trees WHERE share_token = ?")
-    .get(token) as TreeRow | undefined;
+    .get<TreeRow>(token);
 
   if (!treeRow) {
     return NextResponse.json({ error: "Memory tree not found." }, { status: 404 });
@@ -106,22 +106,26 @@ export async function POST(
   }
 
   // Pick deterministic ornament coordinate inside tree silhouette
-  const countRow = db
+  const countRow = await db
     .prepare(
       decorationType === "gift"
         ? "SELECT COUNT(*) as count FROM tree_memories WHERE tree_id = ? AND decoration_type = 'gift'"
         : "SELECT COUNT(*) as count FROM tree_memories WHERE tree_id = ? AND decoration_type != 'gift'",
     )
-    .get(treeRow.id) as { count: number };
+    .get<{ count: string }>(treeRow.id);
 
-  const pos = pickOrnamentPosition(decorationType, countRow.count);
+  if (!countRow) {
+    throw new Error("Could not count existing memory tree decorations.");
+  }
+
+  const pos = pickOrnamentPosition(decorationType, Number(countRow.count));
 
   const approvalStatus =
     treeRow.require_approval && !isOwner ? "pending" : "approved";
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO tree_memories (
       id, tree_id, contributor_guest_id, memory_type, display_name,
       message, image_url, decoration_type, decoration_color,
@@ -139,19 +143,23 @@ export async function POST(
     decorationColor,
     pos.x,
     pos.y,
-    isAnonymous ? 1 : 0,
+    isAnonymous,
     approvalStatus,
     now,
   );
 
-  db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
+  await db.prepare("UPDATE memory_trees SET updated_at = ? WHERE id = ?").run(
     now,
     treeRow.id,
   );
 
-  const created = db
+  const created = await db
     .prepare("SELECT * FROM tree_memories WHERE id = ?")
-    .get(id) as TreeMemoryRow;
+    .get<TreeMemoryRow>(id);
+
+  if (!created) {
+    throw new Error("Could not read the newly created memory.");
+  }
 
   const res = NextResponse.json(
     {

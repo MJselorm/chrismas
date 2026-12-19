@@ -27,17 +27,17 @@ const DEFAULT_WISH_IMAGE_BY_CATEGORY: Record<string, string> = {
 };
 
 export async function GET(req: NextRequest) {
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
-  const savedSet = getSavedWishIdSet(guest.id);
+  const savedSet = await getSavedWishIdSet(guest.id);
 
-  const rows = db
+  const rows = await db
     .prepare(`
       SELECT * FROM wishes
       WHERE status != 'Pending review' OR owner_guest_id = ?
       ORDER BY id ASC
     `)
-    .all(guest.id) as WishRow[];
+    .all<WishRow>(guest.id);
 
   const wishes = rows.map((row) => mapWishRow(row, guest.id, savedSet));
 
@@ -88,21 +88,22 @@ export async function POST(req: NextRequest) {
     ? uploadedImage
     : DEFAULT_WISH_IMAGE_BY_CATEGORY[category] ?? DEFAULT_WISH_IMAGE_BY_CATEGORY.Other;
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
   const now = new Date().toISOString();
 
-  const insertResult = db
+  const row = await db
     .prepare(`
       INSERT INTO wishes (
         owner_guest_id, name, is_anonymous, title, description,
         category, amount, location, image, progress, status, story, created_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Pending review', '', ?)
+      RETURNING *
     `)
-    .run(
+    .get<WishRow>(
       guest.id,
       firstName,
-      isAnonymous ? 1 : 0,
+      isAnonymous,
       title,
       description,
       category,
@@ -112,9 +113,9 @@ export async function POST(req: NextRequest) {
       now,
     );
 
-  const row = db
-    .prepare("SELECT * FROM wishes WHERE id = ?")
-    .get(Number(insertResult.lastInsertRowid)) as WishRow;
+  if (!row) {
+    throw new Error("Could not read the newly created wish.");
+  }
 
   const res = NextResponse.json(
     {

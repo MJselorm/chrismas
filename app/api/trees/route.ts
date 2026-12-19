@@ -24,12 +24,12 @@ const VALID_BACKGROUNDS = new Set<string>(TREE_BACKGROUNDS.map((b) => b.id));
 const VALID_PRIVACY = new Set<string>(["public", "unlisted", "private"]);
 
 export async function GET(req: NextRequest) {
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
   const mineOnly = req.nextUrl.searchParams.get("mine") === "1";
 
   const rows = mineOnly
-    ? (db
+    ? (await db
         .prepare(`
           SELECT t.*,
             (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'approved') as memory_count,
@@ -38,18 +38,18 @@ export async function GET(req: NextRequest) {
           WHERE t.owner_guest_id = ?
           ORDER BY t.updated_at DESC
         `)
-        .all(guest.id) as TreeRow[])
-    : (db
+        .all<TreeRow>(guest.id))
+    : (await db
         .prepare(`
           SELECT t.*,
             (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'approved') as memory_count,
             (SELECT COUNT(*) FROM tree_memories m WHERE m.tree_id = t.id AND m.approval_status = 'pending') as pending_count
           FROM memory_trees t
-          WHERE t.privacy = 'public' OR t.is_demo = 1
+          WHERE t.privacy = 'public' OR t.is_demo = true
           ORDER BY t.is_demo DESC, t.created_at DESC
           LIMIT 24
         `)
-        .all() as TreeRow[]);
+        .all<TreeRow>());
 
   const res = NextResponse.json({
     trees: rows.map((row) => mapTreeRow(row, guest.id)),
@@ -98,13 +98,13 @@ export async function POST(req: NextRequest) {
     body.allowContributions === undefined ? true : Boolean(body.allowContributions);
   const requireApproval = Boolean(body.requireApproval);
 
-  const { guest, isNewSession, newSessionToken } = getOrCreateGuest(req);
+  const { guest, isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const db = getDb();
   const id = crypto.randomUUID();
   const shareToken = generateShareToken();
   const now = new Date().toISOString();
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO memory_trees (
       id, owner_guest_id, name, theme, background, personal_message,
       share_token, privacy, allow_contributions, require_approval, is_demo,
@@ -119,19 +119,23 @@ export async function POST(req: NextRequest) {
     personalMessage,
     shareToken,
     privacy,
-    allowContributions ? 1 : 0,
-    requireApproval ? 1 : 0,
+    allowContributions,
+    requireApproval,
     now,
     now,
   );
 
-  const created = db
+  const created = await db
     .prepare(`
       SELECT t.*, 0 as memory_count, 0 as pending_count
       FROM memory_trees t
       WHERE t.id = ?
     `)
-    .get(id) as TreeRow;
+    .get<TreeRow>(id);
+
+  if (!created) {
+    throw new Error("Could not read the newly created memory tree.");
+  }
 
   const res = NextResponse.json(
     {

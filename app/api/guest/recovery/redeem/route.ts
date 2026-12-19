@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
   const tokenHash = hashSecret(rawToken);
   const now = new Date().toISOString();
 
-  const tokenRow = db
+  const tokenRow = await db
     .prepare(`
       SELECT r.id as recovery_id, r.guest_id, r.purpose, r.expires_at, r.used_at, r.revoked_at,
              g.id, g.display_name, g.email, g.phone, g.visit_count, g.created_at, g.last_seen_at
@@ -44,16 +44,14 @@ export async function POST(req: NextRequest) {
       JOIN guest_profiles g ON g.id = r.guest_id
       WHERE r.token_hash = ?
     `)
-    .get(tokenHash) as
-    | (GuestRow & {
+    .get<GuestRow & {
         recovery_id: string;
         guest_id: string;
         purpose: "access_link" | "email_recovery";
         expires_at: string;
         used_at: string | null;
         revoked_at: string | null;
-      })
-    | undefined;
+      }>(tokenHash);
 
   if (!tokenRow || tokenRow.revoked_at || tokenRow.expires_at <= now) {
     return NextResponse.json(
@@ -69,19 +67,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  db.prepare(`
+  await db.prepare(`
     UPDATE guest_recovery_tokens
     SET used_at = ?
     WHERE id = ?
   `).run(now, tokenRow.recovery_id);
 
-  db.prepare(`
+  await db.prepare(`
     UPDATE guest_profiles
     SET visit_count = visit_count + 1, last_seen_at = ?
     WHERE id = ?
   `).run(now, tokenRow.guest_id);
 
-  const session = createSessionForGuest(tokenRow.guest_id, req);
+  const session = await createSessionForGuest(tokenRow.guest_id, req);
 
   const res = NextResponse.json({
     ok: true,

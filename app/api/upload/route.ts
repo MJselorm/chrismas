@@ -1,8 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
+import { put } from "@vercel/blob";
 import { NextRequest, NextResponse } from "next/server";
-import { UPLOADS_DIR, getDb } from "@/lib/db";
 import {
   attachSessionCookie,
   detectImageExtension,
@@ -13,15 +11,17 @@ import {
 export const dynamic = "force-dynamic";
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
+const MIME_BY_EXTENSION = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+} as const;
 
 export async function POST(req: NextRequest) {
   if (!verifySameOrigin(req)) {
     return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
   }
-
-  // Ensure DB & uploads dir exist
-  getDb();
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
   let formData: FormData;
   try {
@@ -53,14 +53,17 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const { isNewSession, newSessionToken } = await getOrCreateGuest(req);
   const filename = `${crypto.randomUUID()}.${ext}`;
-  const targetPath = path.join(UPLOADS_DIR, filename);
-  fs.writeFileSync(targetPath, buffer);
+  const blob = await put(`wish-uploads/${filename}`, file, {
+    access: "public",
+    addRandomSuffix: false,
+    contentType: MIME_BY_EXTENSION[ext],
+  });
 
-  const { isNewSession, newSessionToken } = getOrCreateGuest(req);
   const res = NextResponse.json(
     {
-      url: `/api/uploads/${filename}`,
+      url: blob.url,
       filename,
     },
     { status: 201 },
