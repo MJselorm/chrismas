@@ -51,6 +51,8 @@ function makePreviewOrnaments(themeId: string, count: number): TreeMemoryDTO[] {
 
 export default function MemoryTreeLandingPage() {
   const [trees, setTrees] = useState<MemoryTreeDTO[]>([]);
+  const [globalStats, setGlobalStats] = useState<{ totalCount: number; openSlotsCount: number } | null>(null);
+  const [globalStatsError, setGlobalStatsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState("");
   const [returningLabel, setReturningLabel] = useState<string | null>(null);
@@ -59,13 +61,23 @@ export default function MemoryTreeLandingPage() {
     let active = true;
     async function load() {
       try {
-        const [treesRes, guestRes] = await Promise.all([
+        const [treesRes, guestRes, globalRes] = await Promise.all([
           fetch("/api/trees", { cache: "no-store" }),
           fetch("/api/guest", { cache: "no-store" }),
+          fetch("/api/global-tree", { cache: "no-store" }).catch(() => null),
         ]);
         if (active && treesRes.ok) {
           const json = await treesRes.json();
           setTrees(json.trees ?? []);
+        }
+        if (active && globalRes?.ok) {
+          const gt = await globalRes.json();
+          setGlobalStats({
+            totalCount: Number(gt.totalCount ?? 0),
+            openSlotsCount: Number(gt.openSlotsCount ?? 0),
+          });
+        } else if (active) {
+          setGlobalStatsError(true);
         }
         if (active && guestRes.ok) {
           const g = await guestRes.json();
@@ -140,6 +152,58 @@ export default function MemoryTreeLandingPage() {
               compact
             />
           </div>
+        </div>
+      </section>
+
+      <section className="page-shell dual-exp-section">
+        <div className="dual-exp-grid">
+          <article className="dual-exp-card is-personal">
+            <span className="eyebrow">EXPERIENCE 01 · PERSONAL &amp; PRIVATE</span>
+            <h2>My Christmas Tree</h2>
+            <p>
+              Create a personal scrapbook tree for your friends and family. Pick
+              a theme, share an invitation link, upload photos, and moderate
+              every ornament that hangs on your branches.
+            </p>
+            <div className="dual-exp-actions">
+              <Link href="/memory-tree/create" className="primary-button">
+                <TreePine size={16} /> Create My Tree
+              </Link>
+              <Link href="/memory-tree/demo-family-hearth" className="outline-button">
+                View Demo Tree
+              </Link>
+            </div>
+          </article>
+
+          <article className="dual-exp-card is-global">
+            <span className="eyebrow">EXPERIENCE 02 · COMMUNITY-WIDE</span>
+            <h2>The Global Christmas Tree</h2>
+            <p>
+              One enormous tree shared by every visitor on the platform. Zoom
+              in, read wishes from strangers around the world, and claim one of{" "}
+              {globalStats ? `${globalStats.openSlotsCount} open` : "our shared"} spots
+              with your own ornament.
+            </p>
+            {globalStats && (
+              <div className="dual-exp-stat">
+                <Sparkles size={14} />
+                <span>
+                  <strong>{globalStats.totalCount}</strong> community wishes
+                  glowing right now
+                </span>
+              </div>
+            )}
+            {globalStatsError && (
+              <div className="dual-exp-stat">
+                Live contribution counts are temporarily unavailable.
+              </div>
+            )}
+            <div className="dual-exp-actions">
+              <Link href="/global-tree" className="primary-button gt-cta-gold">
+                <Sparkles size={16} /> Explore Global Tree
+              </Link>
+            </div>
+          </article>
         </div>
       </section>
 

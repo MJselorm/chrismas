@@ -127,5 +127,44 @@ CREATE INDEX idx_memory_trees_owner_guest_id ON memory_trees (owner_guest_id);
 CREATE INDEX idx_tree_memories_tree_id ON tree_memories (tree_id);
 CREATE INDEX idx_tree_memories_contributor_guest_id ON tree_memories (contributor_guest_id);
 
+CREATE TABLE global_tree_contributions (
+  id UUID PRIMARY KEY,
+  contributor_guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
+  slot_index INTEGER NOT NULL UNIQUE CHECK (slot_index >= 0),
+  pos_x DOUBLE PRECISION NOT NULL,
+  pos_y DOUBLE PRECISION NOT NULL,
+  display_name TEXT NOT NULL,
+  message TEXT NOT NULL CHECK (char_length(message) BETWEEN 2 AND 500),
+  memory_type TEXT NOT NULL DEFAULT 'wish'
+    CHECK (memory_type IN ('wish', 'message', 'memory', 'photo', 'appreciation', 'resolution')),
+  decoration_type TEXT NOT NULL DEFAULT 'ornament'
+    CHECK (decoration_type IN ('ornament', 'light', 'star', 'bell', 'snowflake', 'gift', 'ribbon')),
+  decoration_color TEXT NOT NULL DEFAULT '#b13e42',
+  image_url TEXT,
+  is_anonymous BOOLEAN NOT NULL DEFAULT false,
+  moderation_status TEXT NOT NULL DEFAULT 'visible'
+    CHECK (moderation_status IN ('visible', 'flagged', 'hidden', 'removed')),
+  report_count INTEGER NOT NULL DEFAULT 0 CHECK (report_count >= 0),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE global_tree_reports (
+  id UUID PRIMARY KEY,
+  contribution_id UUID NOT NULL REFERENCES global_tree_contributions(id) ON DELETE CASCADE,
+  reporter_guest_id UUID REFERENCES guest_profiles(id) ON DELETE SET NULL,
+  reason TEXT NOT NULL,
+  details TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open'
+    CHECK (status IN ('open', 'resolved', 'dismissed')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (contribution_id, reporter_guest_id)
+);
+
+CREATE INDEX idx_global_tree_contrib_guest ON global_tree_contributions (contributor_guest_id);
+CREATE INDEX idx_global_tree_contrib_status ON global_tree_contributions (moderation_status, created_at DESC);
+CREATE INDEX idx_global_tree_contrib_decoration ON global_tree_contributions (decoration_type);
+CREATE INDEX idx_global_tree_reports_contribution ON global_tree_reports (contribution_id);
+CREATE INDEX idx_global_tree_reports_status ON global_tree_reports (status, created_at DESC);
+
 -- Access control is enforced by authenticated Next.js route handlers. Keep the
 -- pooled DATABASE_URL server-only; never expose it to client-side code.

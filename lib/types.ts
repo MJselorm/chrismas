@@ -30,6 +30,42 @@ export type WishDTO = {
   isOwner: boolean;
 };
 
+export type GlobalModerationStatus =
+  | "pending"
+  | "visible"
+  | "flagged"
+  | "hidden"
+  | "removed";
+
+export type GlobalTreeContributionDTO = {
+  id: string;
+  slotIndex: number;
+  posX: number;
+  posY: number;
+  displayName: string;
+  message: string;
+  memoryType: MemoryType;
+  decorationType: DecorationType;
+  decorationColor: string;
+  imageUrl: string | null;
+  isAnonymous: boolean;
+  moderationStatus: GlobalModerationStatus;
+  reportCount: number;
+  createdAt: string;
+  isOwnSubmission: boolean;
+};
+
+export type GlobalTreeReportDTO = {
+  id: string;
+  contributionId: string;
+  reason: string;
+  details: string;
+  status: "open" | "resolved" | "dismissed";
+  createdAt: string;
+  contributionMessage: string;
+  contributionDisplayName: string;
+};
+
 export type TreeThemeId =
   | "traditional"
   | "golden"

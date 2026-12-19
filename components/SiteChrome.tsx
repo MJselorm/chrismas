@@ -17,6 +17,7 @@ export type NavSection =
   | "home"
   | "explore"
   | "memory-tree"
+  | "global-tree"
   | "wall"
   | "community"
   | "dashboard"
@@ -137,7 +138,14 @@ export function SiteHeader({
               className={active === "memory-tree" ? "nav-active" : ""}
               onClick={() => setMobileMenu(false)}
             >
-              Memory tree
+              My tree
+            </Link>
+            <Link
+              href="/global-tree"
+              className={active === "global-tree" ? "nav-active" : ""}
+              onClick={() => setMobileMenu(false)}
+            >
+              Global tree
             </Link>
             {navItem("wall", "Christmas wall", "/?view=wall")}
             {navItem("community", "Get involved", "/?view=community")}
@@ -246,7 +254,8 @@ export function SiteFooter({
           <div>
             <span>FIND YOUR WAY</span>
             {linkBtn("Explore wishes", "explore")}
-            <Link href="/memory-tree">Memory tree</Link>
+            <Link href="/memory-tree">My Memory Trees</Link>
+            <Link href="/global-tree">Global Christmas Tree</Link>
             {linkBtn("Christmas wall", "wall")}
             {linkBtn("Get involved", "community")}
           </div>
